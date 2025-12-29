@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading Journal – Institutional</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+
+<style>
+:root{
+ --bg:#020617;
+ --card:#0f172a;
+ --side:#020617;
+ --accent:#22c55e;
+ --danger:#ef4444;
+ --warn:#eab308;
+ --text:#e5e7eb;
+ --muted:#94a3b8;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo;background:var(--bg);color:var(--text)}
+
+.menu-btn{
+ position:fixed;top:10px;left:10px;
+ font-size:22px;cursor:pointer;
+ background:var(--card);padding:6px 12px;
+ border-radius:8px;z-index:999
+}
+
+/* Sidebar */
+.sidebar{
+ position:fixed;top:0;left:-260px;
+ width:260px;height:100%;
+ background:var(--side);
+ padding:20px;transition:.3s;z-index:100
+}
+.sidebar.show{left:0}
+.sidebar h3{margin-top:0;}
+.sidebar button{
+ width:100%;margin:6px 0;padding:10px;background:#111827;
+ border:none;color:#fff;border-radius:6px;cursor:pointer;text-align:right
+}
+.sidebar button:hover{background:#1f2937}
+
+/* Main content */
+.main{padding:15px;transition:.3s;position:relative;z-index:1}
+.main.shift{margin-left:260px}
+
+.card{
+ background:var(--card);padding:15px;border-radius:14px;margin-bottom:15px;
+ box-shadow:0 0 0 1px #020617
+}
+
+.cards{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+ gap:10px
+}
+.stat{border-left:4px solid var(--accent);padding-left:10px}
+.stat.red{border-color:var(--danger)}
+.stat.yellow{border-color:var(--warn)}
+h2{margin:5px 0}
+small{color:var(--muted)}
+
+.table-wrapper{overflow-x:auto}
+table{min-width:900px;width:100%;border-collapse:collapse}
+th,td{text-align:center;padding:8px;font-size:13px}
+th{background:#020617}
+tr:nth-child(even){background:#020617}
+
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.form input,.form select{padding:8px;border-radius:6px;background:#1f2937;border:none;color:#fff}
+.form button{grid-column:1/-1;background:var(--accent);padding:10px;border:none;border-radius:8px;font-weight:bold;cursor:pointer}
+
+.calendar-container{text-align:center;margin-top:10px;}
+.calendar-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.day{background:#020617;padding:6px;border-radius:4px;font-size:10px;color:#fff;white-space:pre-line}
+.day.win{background:#14532d}
+.day.loss{background:#7f1d1d}
+.day-name{font-weight:bold;color:var(--accent)}
+.hidden{display:none;}
+
+@media(min-width:768px){
+ .sidebar{left:0}
+ .menu-btn{display:none}
+ .main{margin-left:260px}
+}
+</style>
+</head>
+
+<body>
+<span class="menu-btn" onclick="toggleMenu()">☰</span>
+
+<div class="sidebar" id="sidebar">
+ <h3>📊 القائمة</h3>
+ <button onclick="show('dash')">Dashboard</button>
+ <button onclick="show('add')">Add Trade</button>
+ <button onclick="show('log')">Trade Log</button>
+ <button onclick="show('calendar')">Calendar</button>
+ <button onclick="show('settings')">Settings</button>
+</div>
+
+<div class="main">
+
+<!-- DASHBOARD -->
+<div id="dash" class="page card">
+<h3>Institutional Dashboard</h3>
+<div class="cards">
+ <div class="stat"><small>Net PnL</small><h2 id="net">0</h2></div>
+ <div class="stat"><small>Win Rate</small><h2 id="win">0%</h2></div>
+ <div class="stat"><small>Profit Factor</small><h2 id="pf">0</h2></div>
+ <div class="stat yellow"><small>Expectancy</small><h2 id="exp">0</h2></div>
+ <div class="stat red"><small>Max Drawdown</small><h2 id="dd">0</h2></div>
+ <div class="stat"><small>This Week</small><h2 id="week">0</h2></div>
+ <div class="stat"><small>This Month</small><h2 id="month">0</h2></div>
+</div>
+<br>
+<canvas id="equity"></canvas>
+<br>
+<canvas id="dist"></canvas>
+</div>
+
+<!-- ADD TRADE -->
+<div id="add" class="page card hidden">
+<h3>Add Trade</h3>
+<div class="form">
+ <input type="date" id="date">
+ <input type="number" placeholder="Entry" id="entry">
+ <input type="number" placeholder="Exit" id="exit">
+ <select id="side"><option>Buy</option><option>Sell</option></select>
+ <button onclick="addTrade()">Save Trade</button>
+</div>
+</div>
+
+<!-- TRADE LOG -->
+<div id="log" class="page card hidden">
+<h3>Trade Log</h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Date</th><th>PnL</th><th>Action</th></tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+<button onclick="exportExcel()">⬇️ Export Excel</button>
+</div>
+</div>
+
+<!-- CALENDAR -->
+<div id="calendar" class="page card hidden">
+<h3>📅 Calendar</h3>
+<div class="calendar-container">
+ <div class="calendar-header">
+  <button onclick="prevMonth()">&#8592;</button>
+  <span id="monthYear"></span>
+  <button onclick="nextMonth()">&#8594;</button>
+ </div>
+ <div class="calendar" id="cal"></div>
+</div>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="page card hidden">
+<h3>⚙ Settings</h3>
+<div class="form">
+ <input type="number" placeholder="Capital" id="capital">
+ <input type="number" placeholder="Payout %" id="payout">
+</div>
+<button onclick="saveSettings()">💾 Save Settings</button>
+<button onclick="resetData()">🗑 Reset All Data</button>
+</div>
+
+</div>
+
+<script>
+let trades = JSON.parse(localStorage.getItem("trades"))||[];
+let eqChart,distChart;
+let currentDate = new Date();
+
+document.getElementById("capital").value = localStorage.getItem("capital") || 0;
+document.getElementById("payout").value = localStorage.getItem("payout") || 0;
+
+function toggleMenu(){ sidebar.classList.toggle("show"); document.querySelector(".main").classList.toggle("shift"); }
+function show(id){ document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden")); document.getElementById(id).classList.remove("hidden"); }
+
+function addTrade(){
+ let pnl=(+exit.value - +entry.value)*(side.value==="Buy"?1:-1);
+ trades.push({date:date.value,pnl:+pnl});
+ localStorage.setItem("trades",JSON.stringify(trades));
+ render();
+ show('dash');
+}
+
+function render(){
+ tbody.innerHTML=""; 
+ let net=0,wins=0,profit=0,loss=0;
+ let equity=[],acc=0,peak=0,dd=0;
+ let winCount=0,lossCount=0;
+
+ trades.forEach((t,i)=>{
+  net+=t.pnl; acc+=t.pnl; equity.push(acc);
+  if(acc>peak) peak=acc; dd=Math.min(dd,acc-peak);
+  if(t.pnl>0){wins++;profit+=t.pnl;winCount++}else{loss+=Math.abs(t.pnl);lossCount++}
+
+  tbody.innerHTML+=`<tr>
+   <td>${t.date}</td>
+   <td style="color:${t.pnl>=0?'#22c55e':'#ef4444'}">${t.pnl.toFixed(2)}</td>
+   <td><button onclick="del(${i})">❌</button></td>
+  </tr>`;
+ });
+
+ let total=trades.length;
+ let winRate=total?(wins/total*100):0;
+ let pf=loss?profit/loss:profit;
+ let expectancy=total?((winRate/100)*(profit/winCount||0))-((1-winRate/100)*(loss/lossCount||0)):0;
+
+ net.innerText = net.toFixed(2);
+ win.innerText = winRate.toFixed(1)+"%";
+ pf.innerText = pf.toFixed(2);
+ exp.innerText = expectancy.toFixed(2);
+ dd.innerText = dd.toFixed(2);
+
+ weekMonth();
+ charts(equity,winCount,lossCount);
+}
+
+function weekMonth(){
+ let now=new Date(),w=0,m=0;
+ trades.forEach(t=>{
+  let d=new Date(t.date);
+  if((now-d)/(1000*60*60*24)<=7) w+=t.pnl;
+  if(d.getMonth()==now.getMonth()) m+=t.pnl;
+ });
+ week.innerText=w.toFixed(2);
+ month.innerText=m.toFixed(2);
+}
+
+function charts(eq,w,l){
+ if(eqChart) eqChart.destroy();
+ eqChart=new Chart(equity,{
+  type:"line",
+  data:{labels:eq.map((_,i)=>i+1),datasets:[{data:eq,borderColor:"#22c55e"}]},
+  options:{plugins:{legend:{display:false}}}
+ });
+ if(distChart) distChart.destroy();
+ distChart=new Chart(dist,{
+  type:"pie",
+  data:{labels:["Wins","Losses"],datasets:[{data:[w,l],backgroundColor:["#22c55e","#ef4444"]}]}
+ });
+}
+
+function del(i){ trades.splice(i,1); localStorage.setItem("trades",JSON.stringify(trades)); render(); }
+function saveSettings(){ localStorage.setItem("capital",capital.value); localStorage.setItem("payout",payout.value); render(); alert("تم حفظ الإعدادات!"); }
+function resetData(){ if(confirm("مسح كل البيانات؟")){ trades=[];localStorage.clear();render(); } }
+
+function exportExcel(){
+ let ws=XLSX.utils.json_to_sheet(trades);
+ let wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,ws,"Trades");
+ XLSX.writeFile(wb,"trades.xlsx");
+}
+
+/* Calendar */
+function renderCalendar(){
+ const calEl=document.getElementById("cal");
+ if(!calEl) return;
+ calEl.innerHTML="";
+ const month=currentDate.getMonth();
+ const year=currentDate.getFullYear();
+ const firstDay=new Date(year,month,1).getDay();
+ const daysInMonth=new Date(year,month+1,0).getDate();
+ const dayNames=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+ dayNames.forEach(d=>{
+  let dn=document.createElement("div");
+  dn.className="day-name"; dn.innerText=d; calEl.appendChild(dn);
+ });
+
+ for(let i=0;i<firstDay;i++){ let empty=document.createElement("div"); empty.className="day"; calEl.appendChild(empty); }
+
+ for(let d=1;d<=daysInMonth;d++){
+  let dayTrades=trades.filter(t=>{let dt=new Date(t.date); return dt.getDate()===d && dt.getMonth()===month && dt.getFullYear()===year;});
+  let dayEl=document.createElement("div"); dayEl.className="day";
+  let pnlDay=dayTrades.reduce((acc,t)=>acc+t.pnl,0);
+  if(pnlDay>0) dayEl.classList.add("win"); else if(pnlDay<0) dayEl.classList.add("loss");
+  dayEl.innerText=d+"\n"+pnlDay.toFixed(2);
+  calEl.appendChild(dayEl);
+ }
+ monthYear.innerText=new Date(year,month).toLocaleString('en-US',{month:'long',year:'numeric'});
+}
+
+function prevMonth(){currentDate.setMonth(currentDate.getMonth()-1); renderCalendar();}
+function nextMonth(){currentDate.setMonth(currentDate.getMonth()+1); renderCalendar();}
+
+render();
+renderCalendar();
+</script>
+</body>
+</html>
